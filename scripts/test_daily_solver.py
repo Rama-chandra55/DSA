@@ -250,6 +250,28 @@ class GeminiFallbackTests(unittest.TestCase):
         mocked_sleep.assert_called_once_with(1)
 
 
+    def test_from_imports_validate_the_module_not_the_imported_symbol(self):
+        code = (
+            "from collections import defaultdict, deque\\n"
+            "from typing import List\\n"
+            "class Solution:\\n"
+            "    def solve(self):\\n"
+            "        return defaultdict(list)\\n"
+        )
+        self.assertEqual(code, daily_solver.validate_code(code))
+
+    def test_third_party_from_imports_are_still_rejected(self):
+        code = (
+            "from sortedcontainers import SortedList\\n"
+            "class Solution:\\n"
+            "    pass\\n"
+        )
+        with self.assertRaisesRegex(
+            RuntimeError, "approved Python standard-library imports"
+        ):
+            daily_solver.validate_code(code)
+
+
     def test_invalid_generated_code_gets_one_regeneration(self):
         problem = {
             "title": "Example",
