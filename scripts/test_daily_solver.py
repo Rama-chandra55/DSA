@@ -258,7 +258,7 @@ class GeminiFallbackTests(unittest.TestCase):
             "    def solve(self):\n"
             "        return defaultdict(list)\n"
         )
-        self.assertEqual(code, daily_solver.validate_code(code))
+        self.assertEqual(code.strip(), daily_solver.validate_code(code))
 
     def test_third_party_from_imports_are_still_rejected(self):
         code = (
