@@ -642,6 +642,12 @@ def generate_valid_solution(problem, date, alternative=False, old_code=""):
             + "\nRejected code:\n"
             + rejected_code
             + "\nRegenerate the complete solution from scratch. "
+            "For imports, use only these approved modules: typing, collections, "
+            "math, heapq, bisect, functools, itertools, string, re, operator, "
+            "array, statistics, fractions, decimal, copy, enum, dataclasses, "
+            "__future__. For 'from module import name', the allowlist applies "
+            "to the module, not the imported name; for example, "
+            "'from collections import defaultdict' is valid. "
             "Return the required strict JSON and ensure code contains "
             "a top-level class Solution with the required method."
         )
