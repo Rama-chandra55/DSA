@@ -25,7 +25,8 @@ GEMINI_RUN_DEADLINE = None
 
 RULES = """You write concise, natural, correct LeetCode Python 3 solutions.
 - Return a LeetCode-ready class Solution with the required method signature.
-- Python only; use only approved Python standard-library imports.
+- Python only; imports may use only these standard-library modules: typing, collections, math, heapq, bisect, functools, itertools, string, re, operator, array, statistics, fractions, decimal, copy, enum, dataclasses, __future__.
+- For "from collections import defaultdict" or "from typing import List", the allowlist applies to the module (collections or typing), not the imported symbol.
 - No comments, metadata headers, URLs, problem IDs, CLI commands, or shell commands.
 - No input(), print(), main block, markdown, or test code.
 - Keep code short, readable, efficient, and preferably under 88 chars per line.
@@ -596,12 +597,18 @@ def validate_code(code):
     }
     blocked = {"input", "print", "eval", "exec", "compile", "open", "__import__"}
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom)):
-            modules = [item.name.split(".")[0] for item in node.names]
-            if isinstance(node, ast.ImportFrom):
-                modules.append((node.module or "").split(".")[0])
-            if any(name and name not in safe for name in modules):
-                raise RuntimeError("Use only approved Python standard-library imports")
+        if isinstance(node, ast.Import):
+            modules = [alias.name.split(".", 1)[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                raise RuntimeError("Relative imports are not allowed")
+            modules = [(node.module or "").split(".", 1)[0]]
+        else:
+            modules = []
+
+        if any(name and name not in safe for name in modules):
+            raise RuntimeError("Use only approved Python standard-library imports")
+
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             if node.func.id in blocked:
                 raise RuntimeError(f"Generated code uses disallowed call: {node.func.id}")
