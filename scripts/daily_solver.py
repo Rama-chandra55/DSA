@@ -620,9 +620,10 @@ def validate_code(code):
         if len(line) > 100
     ]
     if long_lines:
+        line_numbers = ", ".join(str(number) for number in long_lines[:5])
         print(
             f"Style warning: {len(long_lines)} generated line(s) exceed 100 "
-            "characters; continuing to correctness review."
+            f"characters (line(s): {line_numbers}); continuing to correctness review."
         )
     return code
 
