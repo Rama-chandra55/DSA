@@ -30,6 +30,7 @@ RULES = """You write concise, natural, correct LeetCode Python 3 solutions.
 - No comments, metadata headers, URLs, problem IDs, CLI commands, or shell commands.
 - No input(), print(), main block, markdown, or test code.
 - Keep code short, readable, efficient, and preferably under 88 chars per line.
+- Wrap long expressions where practical; line length is a style preference, not a correctness requirement.
 - Avoid unnecessary variables and over-engineering.
 - Prefer exact deterministic algorithms over probabilistic hashing.
 - Never rely on a rolling hash alone for correctness; verify original values on every hash match.
@@ -613,8 +614,16 @@ def validate_code(code):
             if node.func.id in blocked:
                 raise RuntimeError(f"Generated code uses disallowed call: {node.func.id}")
 
-    if any(len(line) > 100 for line in code.splitlines()):
-        raise RuntimeError("Generated code contains an unnecessarily long line")
+    long_lines = [
+        line_number
+        for line_number, line in enumerate(code.splitlines(), start=1)
+        if len(line) > 100
+    ]
+    if long_lines:
+        print(
+            f"Style warning: {len(long_lines)} generated line(s) exceed 100 "
+            "characters; continuing to correctness review."
+        )
     return code
 
 
