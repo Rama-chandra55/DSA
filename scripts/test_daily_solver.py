@@ -485,5 +485,17 @@ class GeminiFallbackTests(unittest.TestCase):
         self.assertTrue(mocked_gemini.call_args.kwargs["allow_skip"])
 
 
+    def test_long_lines_are_style_warnings_not_validation_failures(self):
+        expression = " + ".join(["1"] * 60)
+        code = (
+            "class Solution:\\n"
+            "    def solve(self):\\n"
+            "        return " + expression
+        )
+
+        self.assertGreater(len(code.splitlines()[2]), 100)
+        self.assertEqual(code, daily_solver.validate_code(code))
+
+
 if __name__ == "__main__":
     unittest.main()
