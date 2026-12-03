@@ -488,8 +488,8 @@ class GeminiFallbackTests(unittest.TestCase):
     def test_long_lines_are_style_warnings_not_validation_failures(self):
         expression = " + ".join(["1"] * 60)
         code = (
-            "class Solution:\\n"
-            "    def solve(self):\\n"
+            "class Solution:\n"
+            "    def solve(self):\n"
             "        return " + expression
         )
 
