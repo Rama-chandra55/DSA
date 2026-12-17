@@ -80,7 +80,7 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
 
     def test_trusted_solution_matches_exhaustive_brute_force(self):
         _, solution = self.load_solution()
-        # For arrays of length <= 5 with values 0..3, a valid AP's
+        # For arrays of length <= 6 with values 0..3, a valid AP's
         # difference is in [-3, 3], so [-15, 18] covers every replacement.
         for length in (4, 5, 6):
             for values in product(range(4), repeat=length):
