@@ -1,0 +1,164 @@
+from itertools import product
+import os
+import unittest
+from unittest.mock import patch
+
+import daily_solver
+
+
+PROBLEM_3872 = {
+    "id": "3872",
+    "title": "Longest Arithmetic Sequence After Changing At Most One Element",
+    "slug": "longest-arithmetic-sequence-after-changing-at-most-one-element",
+    "content": "Replace at most one element and find the longest arithmetic subarray.",
+}
+
+
+def longest_arithmetic_length(values):
+    best = 1
+    for start in range(len(values)):
+        for end in range(start + 1, len(values)):
+            if end - start == 1:
+                best = max(best, 2)
+                continue
+            difference = values[start + 1] - values[start]
+            if all(
+                values[index] - values[index - 1] == difference
+                for index in range(start + 2, end + 1)
+            ):
+                best = max(best, end - start + 1)
+    return best
+
+
+def brute_force_with_one_change(values):
+    best = longest_arithmetic_length(values)
+    for index in range(len(values)):
+        for replacement in range(-12, 16):
+            changed = list(values)
+            changed[index] = replacement
+            best = max(best, longest_arithmetic_length(changed))
+    return best
+
+
+class TrustedSolutionFallbackTests(unittest.TestCase):
+    def load_solution(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3872)
+        self.assertIsNotNone(code)
+        namespace = {}
+        exec(compile(code, "<test-trusted-solution>", "exec"), namespace)
+        return code, namespace["Solution"]()
+
+    def test_problem_3872_uses_deterministic_solution_without_gemini(self):
+        with patch.object(
+            daily_solver,
+            "gemini",
+            side_effect=AssertionError("Gemini generation should not be needed"),
+        ) as mocked_gemini:
+            result, code = daily_solver.generate_valid_solution(
+                PROBLEM_3872,
+                "2026-12-17",
+            )
+
+        self.assertTrue(result["trusted_solution"])
+        self.assertEqual(code, daily_solver.validate_code(code))
+        self.assertTrue(daily_solver.verify_trusted_solution(PROBLEM_3872, code))
+        mocked_gemini.assert_not_called()
+
+    def test_trusted_solution_matches_official_examples_and_edge_cases(self):
+        _, solution = self.load_solution()
+        cases = (
+            ([9, 7, 5, 10, 1], 5),
+            ([1, 2, 6, 7], 3),
+            ([1, 2, 3, 4], 4),
+            ([1, 1, 1, 1], 4),
+            ([1, 2, 6, 7, 8], 4),
+            ([1, 5, 9, 14], 4),
+        )
+        for nums, expected in cases:
+            with self.subTest(nums=nums):
+                self.assertEqual(expected, solution.longestArithmetic(nums))
+
+    def test_trusted_solution_matches_exhaustive_brute_force(self):
+        _, solution = self.load_solution()
+        # For arrays of length <= 5 with values 0..3, a valid AP's
+        # difference is in [-3, 3], so [-12, 15] covers every replacement.
+        for length in (4, 5):
+            for values in product(range(4), repeat=length):
+                with self.subTest(values=values):
+                    self.assertEqual(
+                        brute_force_with_one_change(values),
+                        solution.longestArithmetic(list(values)),
+                    )
+
+    def test_ai_review_outage_uses_only_the_verified_trusted_solution(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3872)
+        result = {
+            "skip": False,
+            "code": code,
+            "trusted_solution": True,
+        }
+        with (
+            patch.object(
+                daily_solver,
+                "generate_valid_solution",
+                return_value=(result, code),
+            ),
+            patch.object(
+                daily_solver,
+                "review",
+                side_effect=RuntimeError(
+                    "Gemini request failed after 2 round(s): HTTP 503"
+                ),
+            ),
+            patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "0"}),
+        ):
+            reviewed_result, reviewed_code = daily_solver.generate_reviewed_solution(
+                PROBLEM_3872,
+                "2026-12-17",
+            )
+
+        self.assertIs(result, reviewed_result)
+        self.assertEqual(code, reviewed_code)
+
+    def test_ai_review_rejection_is_not_bypassed_by_trusted_fallback(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3872)
+        result = {
+            "skip": False,
+            "code": code,
+            "trusted_solution": True,
+        }
+        with (
+            patch.object(
+                daily_solver,
+                "generate_valid_solution",
+                return_value=(result, code),
+            ),
+            patch.object(
+                daily_solver,
+                "review",
+                side_effect=RuntimeError(
+                    "The AI review did not approve the solution: wrong edge case"
+                ),
+            ),
+            patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "0"}),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError, "The AI review did not approve"
+            ):
+                daily_solver.generate_reviewed_solution(
+                    PROBLEM_3872,
+                    "2026-12-17",
+                )
+
+    def test_unknown_problem_does_not_use_the_trusted_fallback(self):
+        self.assertIsNone(
+            daily_solver.trusted_daily_solution({
+                "id": "1",
+                "title": "Two Sum",
+                "slug": "two-sum",
+            })
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
