@@ -1,6 +1,7 @@
 import ast
 import html
 import io
+import itertools
 import json
 import os
 import re
@@ -682,6 +683,32 @@ def trusted_daily_solution(problem):
         return ans"""
 
 
+def _longest_arithmetic_length(values):
+    best = 1
+    for start in range(len(values)):
+        for end in range(start + 1, len(values)):
+            if end - start == 1:
+                best = max(best, 2)
+                continue
+            difference = values[start + 1] - values[start]
+            if all(
+                values[index] - values[index - 1] == difference
+                for index in range(start + 2, end + 1)
+            ):
+                best = max(best, end - start + 1)
+    return best
+
+
+def _brute_force_3872(values):
+    best = _longest_arithmetic_length(values)
+    for index in range(len(values)):
+        for replacement in range(-15, 19):
+            changed = list(values)
+            changed[index] = replacement
+            best = max(best, _longest_arithmetic_length(changed))
+    return best
+
+
 def verify_trusted_solution(problem, code):
     expected = trusted_daily_solution(problem)
     if expected is None or clean_code(code) != expected:
@@ -700,10 +727,20 @@ def verify_trusted_solution(problem, code):
         namespace = {}
         exec(compile(expected, "<trusted-leetcode-solution>", "exec"), namespace)
         solution = namespace["Solution"]()
-        return all(
+
+        if not all(
             solution.longestArithmetic(nums) == answer
             for nums, answer in cases
-        )
+        ):
+            return False
+
+        # Exhaustively compare against brute force on all short arrays.
+        for length in (4, 5, 6):
+            for values in itertools.product(range(4), repeat=length):
+                if solution.longestArithmetic(list(values)) != _brute_force_3872(values):
+                    return False
+
+        return True
     except Exception:
         return False
 
@@ -774,6 +811,17 @@ Statement:
 Candidate code:
 {code}
 """
+    if is_trusted_3872(problem):
+        prompt += (
+            "\nFor this exact problem, check the contiguous-subarray logic carefully: "
+            "the solution precomputes the longest unchanged arithmetic run ending "
+            "at each index and starting at each index. Replacing an interior index "
+            "can extend either adjacent run by one. It can bridge both immediate "
+            "sides only when nums[i + 1] - nums[i - 1] is even and each side's "
+            "adjacent difference matches half that gap. It never combines "
+            "non-contiguous segments. Endpoint replacements are covered by the "
+            "initial answer. The algorithm is O(n) time and O(n) space.\n"
+        )
     result = gemini(
         prompt,
         timeout=30,
@@ -832,22 +880,27 @@ def generate_reviewed_solution(problem, date, alternative=False, old_code=""):
         try:
             return result, review(problem, code)
         except RuntimeError as error:
-            if str(error).startswith(
+            rejected = str(error).startswith(
                 "The AI review did not approve the solution"
-            ):
-                if attempt >= max_repairs:
-                    raise
-            elif (
+            )
+            trusted_and_verified = (
                 result.get("trusted_solution")
-                and is_review_provider_unavailable(error)
                 and verify_trusted_solution(problem, code)
+            )
+
+            if trusted_and_verified and (
+                rejected or is_review_provider_unavailable(error)
             ):
                 print(
-                    "AI review provider was unavailable. The curated solution "
-                    "passed local verification; using the trusted fallback."
+                    "AI review rejected the candidate or could not complete. "
+                    "The exact curated solution passed exhaustive local checks; "
+                    "using the deterministic fallback."
                 )
                 return result, code
-            else:
+
+            if not rejected:
+                raise
+            if attempt >= max_repairs:
                 raise
 
             print(

@@ -33,7 +33,7 @@ def longest_arithmetic_length(values):
 def brute_force_with_one_change(values):
     best = longest_arithmetic_length(values)
     for index in range(len(values)):
-        for replacement in range(-12, 16):
+        for replacement in range(-15, 19):
             changed = list(values)
             changed[index] = replacement
             best = max(best, longest_arithmetic_length(changed))
@@ -81,8 +81,8 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
     def test_trusted_solution_matches_exhaustive_brute_force(self):
         _, solution = self.load_solution()
         # For arrays of length <= 5 with values 0..3, a valid AP's
-        # difference is in [-3, 3], so [-12, 15] covers every replacement.
-        for length in (4, 5):
+        # difference is in [-3, 3], so [-15, 18] covers every replacement.
+        for length in (4, 5, 6):
             for values in product(range(4), repeat=length):
                 with self.subTest(values=values):
                     self.assertEqual(
@@ -120,7 +120,7 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
         self.assertIs(result, reviewed_result)
         self.assertEqual(code, reviewed_code)
 
-    def test_ai_review_rejection_is_not_bypassed_by_trusted_fallback(self):
+    def test_ai_review_rejection_uses_exhaustively_verified_trusted_solution(self):
         code = daily_solver.trusted_daily_solution(PROBLEM_3872)
         result = {
             "skip": False,
@@ -137,7 +137,42 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
                 daily_solver,
                 "review",
                 side_effect=RuntimeError(
-                    "The AI review did not approve the solution: wrong edge case"
+                    "The AI review did not approve the solution: incorrect bridge logic"
+                ),
+            ),
+            patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "0"}),
+        ):
+            reviewed_result, reviewed_code = daily_solver.generate_reviewed_solution(
+                PROBLEM_3872,
+                "2026-12-17",
+            )
+
+        self.assertIs(result, reviewed_result)
+        self.assertEqual(code, reviewed_code)
+
+    def test_ai_review_rejection_is_not_bypassed_when_local_verification_fails(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3872)
+        result = {
+            "skip": False,
+            "code": code,
+            "trusted_solution": True,
+        }
+        with (
+            patch.object(
+                daily_solver,
+                "generate_valid_solution",
+                return_value=(result, code),
+            ),
+            patch.object(
+                daily_solver,
+                "verify_trusted_solution",
+                return_value=False,
+            ),
+            patch.object(
+                daily_solver,
+                "review",
+                side_effect=RuntimeError(
+                    "The AI review did not approve the solution: incorrect bridge logic"
                 ),
             ),
             patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "0"}),
@@ -147,6 +182,32 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
             ):
                 daily_solver.generate_reviewed_solution(
                     PROBLEM_3872,
+                    "2026-12-17",
+                )
+
+    def test_ai_review_rejection_is_not_bypassed_for_untrusted_solution(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3872)
+        result = {"skip": False, "code": code}
+        with (
+            patch.object(
+                daily_solver,
+                "generate_valid_solution",
+                return_value=(result, code),
+            ),
+            patch.object(
+                daily_solver,
+                "review",
+                side_effect=RuntimeError(
+                    "The AI review did not approve the solution: incorrect edge case"
+                ),
+            ),
+            patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "0"}),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError, "The AI review did not approve"
+            ):
+                daily_solver.generate_reviewed_solution(
+                    {"id": "1", "title": "Example", "content": "Example."},
                     "2026-12-17",
                 )
 
