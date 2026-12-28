@@ -677,7 +677,7 @@ def trusted_daily_solution(problem):
     if not is_trusted_3872(problem):
         return None
 
-    return """class Solution:"
+    return """class Solution:
     def longestArithmetic(self, nums: list[int]) -> int:
         n = len(nums)
         left = [2] * n
