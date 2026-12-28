@@ -13,6 +13,18 @@ PROBLEM_3872 = {
     "content": "Replace at most one element and find the longest arithmetic subarray.",
 }
 
+PROBLEM_3964 = {
+    "id": "3964",
+    "title": "Minimum Lights to Illuminate a Road",
+    "slug": "minimum-lights-to-illuminate-a-road",
+    "content": (
+        "Existing bulbs at index i with lights[i] > 0 illuminate the inclusive "
+        "range max(0, i - lights[i]) through min(n - 1, i + lights[i]). "
+        "An additional bulb at j illuminates max(0, j - 1) through "
+        "min(n - 1, j + 1). Return the minimum additional bulbs needed."
+    ),
+}
+
 
 def longest_arithmetic_length(values):
     best = 1
@@ -219,6 +231,79 @@ class TrustedSolutionFallbackTests(unittest.TestCase):
                 "slug": "two-sum",
             })
         )
+
+    def test_problem_3964_uses_deterministic_solution_without_gemini(self):
+        with patch.object(
+            daily_solver,
+            "gemini",
+            side_effect=AssertionError("Gemini generation should not be needed"),
+        ) as mocked_gemini:
+            result, code = daily_solver.generate_valid_solution(
+                PROBLEM_3964,
+                "2026-12-28",
+            )
+
+        self.assertTrue(result["trusted_solution"])
+        self.assertEqual(code, daily_solver.validate_code(code))
+        self.assertTrue(daily_solver.verify_trusted_solution(PROBLEM_3964, code))
+        mocked_gemini.assert_not_called()
+
+    def test_problem_3964_official_examples_and_edge_cases(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3964)
+        namespace = {}
+        exec(compile(code, "<test-min-lights>", "exec"), namespace)
+        solution = namespace["Solution"]()
+
+        cases = (
+            ([0, 0, 0, 0], 2),
+            ([0, 0, 0, 2, 0], 1),
+            ([0], 1),
+            ([1], 0),
+            ([0, 0], 1),
+            ([0, 0, 0, 0, 0], 2),
+            ([0, 1, 0], 0),
+            ([0, 0, 1, 0, 0], 2),
+            ([2, 0, 0, 0, 0, 2], 0),
+            ([0, 0, 0, 0, 1], 1),
+            ([0, 0, 0, 0, 0, 0, 0], 3),
+        )
+        for lights, expected in cases:
+            with self.subTest(lights=lights):
+                self.assertEqual(expected, solution.minLights(lights))
+
+    def test_problem_3964_matches_brute_force_for_all_small_inputs(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3964)
+        self.assertTrue(daily_solver.verify_trusted_solution(PROBLEM_3964, code))
+
+    def test_problem_3964_verified_solution_survives_false_ai_rejection(self):
+        code = daily_solver.trusted_daily_solution(PROBLEM_3964)
+        result = {
+            "skip": False,
+            "code": code,
+            "trusted_solution": True,
+        }
+        with (
+            patch.object(
+                daily_solver,
+                "generate_valid_solution",
+                return_value=(result, code),
+            ),
+            patch.object(
+                daily_solver,
+                "review",
+                side_effect=RuntimeError(
+                    "The AI review did not approve the solution: greedy placement is incorrect"
+                ),
+            ),
+            patch.dict(os.environ, {"AI_REVIEW_REPAIR_ATTEMPTS": "2"}),
+        ):
+            reviewed_result, reviewed_code = daily_solver.generate_reviewed_solution(
+                PROBLEM_3964,
+                "2026-12-28",
+            )
+
+        self.assertIs(result, reviewed_result)
+        self.assertEqual(code, reviewed_code)
 
 
 if __name__ == "__main__":

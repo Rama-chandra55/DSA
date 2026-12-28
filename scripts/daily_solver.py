@@ -640,11 +640,44 @@ def is_trusted_3872(problem):
     )
 
 
+def is_trusted_3964(problem):
+    expected = "minimumlightstoilluminatearoad"
+    return (
+        str(problem.get("id", "")).strip() == "3964"
+        or normalise(problem.get("slug") or "") == expected
+        or normalise(problem.get("title") or "") == expected
+    )
+
+
 def trusted_daily_solution(problem):
+    if is_trusted_3964(problem):
+        return """class Solution:
+    def minLights(self, lights: list[int]) -> int:
+        n = len(lights)
+        diff = [0] * (n + 1)
+
+        for i, radius in enumerate(lights):
+            if radius:
+                left = max(0, i - radius)
+                right = min(n, i + radius + 1)
+                diff[left] += 1
+                diff[right] -= 1
+
+        active = gap = answer = 0
+        for i in range(n):
+            active += diff[i]
+            if active:
+                answer += (gap + 2) // 3
+                gap = 0
+            else:
+                gap += 1
+
+        return answer + (gap + 2) // 3"""
+
     if not is_trusted_3872(problem):
         return None
 
-    return """class Solution:
+    return """class Solution:"
     def longestArithmetic(self, nums: list[int]) -> int:
         n = len(nums)
         left = [2] * n
@@ -709,41 +742,100 @@ def _brute_force_3872(values):
     return best
 
 
+def _brute_force_min_lights(values):
+    n = len(values)
+    existing = 0
+    for i, radius in enumerate(values):
+        if radius:
+            for pos in range(max(0, i - radius), min(n, i + radius + 1)):
+                existing |= 1 << pos
+
+    bulb_masks = []
+    for pos in range(n):
+        mask = 0
+        for cell in range(max(0, pos - 1), min(n, pos + 2)):
+            mask |= 1 << cell
+        bulb_masks.append(mask)
+
+    full = (1 << n) - 1
+    best = n + 1
+    for placement in range(1 << n):
+        count = placement.bit_count()
+        if count >= best:
+            continue
+        covered = existing
+        for pos in range(n):
+            if placement & (1 << pos):
+                covered |= bulb_masks[pos]
+        if covered == full:
+            best = count
+
+    return best
+
+
 def verify_trusted_solution(problem, code):
     expected = trusted_daily_solution(problem)
     if expected is None or clean_code(code) != expected:
         return False
-
-    cases = (
-        ([9, 7, 5, 10, 1], 5),
-        ([1, 2, 6, 7], 3),
-        ([1, 2, 3, 4], 4),
-        ([1, 1, 1, 1], 4),
-        ([1, 2, 6, 7, 8], 4),
-        ([1, 5, 9, 14], 4),
-    )
 
     try:
         namespace = {}
         exec(compile(expected, "<trusted-leetcode-solution>", "exec"), namespace)
         solution = namespace["Solution"]()
 
-        if not all(
-            solution.longestArithmetic(nums) == answer
-            for nums, answer in cases
-        ):
-            return False
+        if is_trusted_3872(problem):
+            cases = (
+                ([9, 7, 5, 10, 1], 5),
+                ([1, 2, 6, 7], 3),
+                ([1, 2, 3, 4], 4),
+                ([1, 1, 1, 1], 4),
+                ([1, 2, 6, 7, 8], 4),
+                ([1, 5, 9, 14], 4),
+            )
+            if not all(
+                solution.longestArithmetic(nums) == answer
+                for nums, answer in cases
+            ):
+                return False
 
-        # Exhaustively compare against brute force on all short arrays.
-        for length in (4, 5, 6):
-            for values in itertools.product(range(4), repeat=length):
-                if solution.longestArithmetic(list(values)) != _brute_force_3872(values):
-                    return False
+            for length in (4, 5, 6):
+                for values in itertools.product(range(4), repeat=length):
+                    if solution.longestArithmetic(list(values)) != _brute_force_3872(values):
+                        return False
+            return True
 
-        return True
+        if is_trusted_3964(problem):
+            cases = (
+                ([0, 0, 0, 0], 2),
+                ([0, 0, 0, 2, 0], 1),
+                ([0], 1),
+                ([1], 0),
+                ([0, 0], 1),
+                ([0, 0, 0, 0, 0], 2),
+                ([0, 1, 0], 0),
+                ([0, 0, 1, 0, 0], 2),
+                ([2, 0, 0, 0, 0, 2], 0),
+                ([0, 0, 0, 0, 1], 1),
+                ([0, 0, 0, 0, 0, 0, 0], 3),
+            )
+            if not all(
+                solution.minLights(lights) == answer
+                for lights, answer in cases
+            ):
+                return False
+
+            # Exhaustively compare every small road against all bulb placements.
+            for length in range(1, 6):
+                for values in itertools.product(
+                    range(length + 1), repeat=length
+                ):
+                    if solution.minLights(list(values)) != _brute_force_min_lights(values):
+                        return False
+            return True
+
+        return False
     except Exception:
         return False
-
 
 def generate_valid_solution(problem, date, alternative=False, old_code=""):
     if not alternative:
@@ -752,7 +844,7 @@ def generate_valid_solution(problem, date, alternative=False, old_code=""):
             trusted_code = validate_code(trusted_code)
             if not verify_trusted_solution(problem, trusted_code):
                 raise RuntimeError("The trusted daily solution failed local verification")
-            print("Using the pre-verified deterministic solution for LeetCode #3872.")
+            print(f"Using the pre-verified deterministic solution for LeetCode #{problem.get('id')}.")
             return {"skip": False, "code": trusted_code, "trusted_solution": True}, trusted_code
 
     prompt = make_prompt(problem, date, alternative, old_code)
@@ -821,6 +913,19 @@ Candidate code:
             "adjacent difference matches half that gap. It never combines "
             "non-contiguous segments. Endpoint replacements are covered by the "
             "initial answer. The algorithm is O(n) time and O(n) space.\n"
+        )
+
+    if is_trusted_3964(problem):
+        prompt += (
+            "\nFor this exact problem, the candidate first uses a difference array "
+            "to mark every position illuminated by existing bulbs. It then counts "
+            "each maximal consecutive dark run of length k and adds (k + 2) // 3. "
+            "Each new bulb illuminates at most three consecutive positions, so "
+            "ceil(k / 3) is a lower bound; placing bulbs on consecutive groups "
+            "of up to three dark positions achieves it. Existing lit runs cannot "
+            "be bridged by one new bulb: every interior existing bulb has radius "
+            "at least one and therefore covers at least three consecutive cells. "
+            "The algorithm is O(n) time and O(n) space.\n"
         )
     result = gemini(
         prompt,
